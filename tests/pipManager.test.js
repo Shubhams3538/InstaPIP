@@ -187,6 +187,16 @@ test('PiP follows a replacement video and an in-place source change', async () =
   assert.equal(secondVideo.captureCount, 2);
   assert.equal(mirror.srcObject, secondVideo.streams[1]);
 
+  // A looping reel jumps from near its duration back to zero. Chromium may
+  // leave the old captured track alive but stop delivering video frames.
+  secondVideo.currentTime = 9;
+  intervalCallback();
+  secondVideo.currentTime = 0.1;
+  intervalCallback();
+
+  assert.equal(secondVideo.captureCount, 3);
+  assert.equal(mirror.srcObject, secondVideo.streams[2]);
+
   pipWindow.close();
-  assert.equal(secondVideo.streams[1].getVideoTracks()[0].readyState, 'ended');
+  assert.equal(secondVideo.streams[2].getVideoTracks()[0].readyState, 'ended');
 });

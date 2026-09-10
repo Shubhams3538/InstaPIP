@@ -39,7 +39,8 @@ been confirmed yet. If next/prev doesn't work:
 
 The PiP manager handles both transition patterns Instagram currently uses:
 replacing the `<video>` element and changing the source of an existing video.
-It observes DOM/source changes and also rechecks the visible reel every 500ms.
+It observes DOM/source changes, refreshes the captured video track when a reel
+loops, and also rechecks the visible reel every 500ms.
 
 ## Architecture
 

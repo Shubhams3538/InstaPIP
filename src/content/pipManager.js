@@ -1,6 +1,7 @@
 let pipWindow = null;
 let currentVideo = null;
 let currentVideoSource = null;
+let currentVideoTime = null;
 let currentCaptureStream = null;
 let pipVideo = null;
 let controlRefs = null;
@@ -53,6 +54,7 @@ function bindPipToVideo(video) {
 
   currentVideo = video;
   currentVideoSource = getVideoSourceKey(video);
+  currentVideoTime = video.currentTime;
 
   const captureStream = video.captureStream || video.mozCaptureStream;
 
@@ -144,6 +146,7 @@ async function togglePip() {
     pipVideo = null;
     currentVideo = null;
     currentVideoSource = null;
+    currentVideoTime = null;
     controlRefs = null;
     chrome.runtime.sendMessage({ type: 'pip-closed' });
   }, { once: true });
@@ -160,13 +163,22 @@ function syncPipToActiveReel() {
 
   const sourceChanged = active === currentVideo
     && getVideoSourceKey(active) !== currentVideoSource;
+  // Instagram loops reels by jumping currentTime back to the beginning. In
+  // Chromium the captured video track can remain "live" while no longer
+  // delivering frames after that jump, producing a black PiP with audio.
+  const playbackLooped = active === currentVideo
+    && Number.isFinite(currentVideoTime)
+    && Number.isFinite(active.currentTime)
+    && active.currentTime < currentVideoTime - 0.75;
   const captureEnded = active === currentVideo
     && currentCaptureStream
     && currentCaptureStream.getVideoTracks().length > 0
     && currentCaptureStream.getVideoTracks().every((track) => track.readyState === 'ended');
 
-  if (active !== currentVideo || sourceChanged || captureEnded) {
+  if (active !== currentVideo || sourceChanged || playbackLooped || captureEnded) {
     bindPipToVideo(active);
+  } else {
+    currentVideoTime = active.currentTime;
   }
 
   // Keep the URL fallback approximately aligned with Instagram's player.
@@ -285,20 +297,24 @@ function buildControls(win) {
   const handlePlaybackChange = () => {
     if (boundVideo) updatePlayPauseLabel(boundVideo);
   };
+  const handleTimeUpdate = () => schedulePipSync(0);
 
   return {
     rebind(newVideo) {
       boundVideo?.removeEventListener('play', handlePlaybackChange);
       boundVideo?.removeEventListener('pause', handlePlaybackChange);
+      boundVideo?.removeEventListener('timeupdate', handleTimeUpdate);
 
       boundVideo = newVideo;
       updatePlayPauseLabel(newVideo);
       newVideo.addEventListener('play', handlePlaybackChange);
       newVideo.addEventListener('pause', handlePlaybackChange);
+      newVideo.addEventListener('timeupdate', handleTimeUpdate);
     },
     destroy() {
       boundVideo?.removeEventListener('play', handlePlaybackChange);
       boundVideo?.removeEventListener('pause', handlePlaybackChange);
+      boundVideo?.removeEventListener('timeupdate', handleTimeUpdate);
       boundVideo = null;
     },
   };
