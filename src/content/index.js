@@ -7,11 +7,11 @@ chrome.runtime.onMessage.addListener((message) => {
       break;
     case 'next-reel':
       goNext();
-      setTimeout(syncPipToActiveReel, 400);
+      schedulePipSync(0);
       break;
     case 'prev-reel':
       goPrev();
-      setTimeout(syncPipToActiveReel, 400);
+      schedulePipSync(0);
       break;
     default:
       break;

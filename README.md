@@ -15,6 +15,12 @@ floating window.
    `Alt+Shift+Up` previous reel)
 5. Open `instagram.com/reels/`, press the toggle shortcut
 
+## Run the regression test
+
+```sh
+node --test tests/pipManager.test.js
+```
+
 ## Known unknowns (need testing against the live page)
 
 The next/prev button detection in `src/content/navigation.js` searches for
@@ -31,14 +37,9 @@ been confirmed yet. If next/prev doesn't work:
    button lookup fails and the code falls back to simulating arrow-key
    presses instead.
 
-Also worth confirming on the real page:
-- Whether Instagram sets `disablepictureinpicture` on the video (the code
-  strips it, but only after finding the video - check the console for PiP
-  errors).
-- Whether the `<video>` element persists across a reel transition or gets
-  destroyed/recreated (affects how reliably `syncPipToActiveReel` finds the
-  new one - currently it just re-scans all `<video>` tags 400ms after
-  triggering navigation).
+The PiP manager handles both transition patterns Instagram currently uses:
+replacing the `<video>` element and changing the source of an existing video.
+It observes DOM/source changes and also rechecks the visible reel every 500ms.
 
 ## Architecture
 
@@ -51,7 +52,8 @@ Also worth confirming on the real page:
 - `src/content/navigation.js` - clicks Instagram's own next/prev buttons
   (falls back to simulated arrow-key presses)
 - `src/content/pipManager.js` - opens the Document Picture-in-Picture window,
-  re-parents the real `<video>` node into it, builds the prev/play-pause/next
-  control bar, and keeps the PiP window in sync as reels change
+  mirrors the active Instagram video with `captureStream()`, builds the
+  prev/play-pause/next control bar, and watches for reel/source changes so the
+  PiP window stays in sync whether navigation comes from the extension or page
 - `src/content/index.js` - listens for messages from the background worker
   and calls the functions above

@@ -13,9 +13,9 @@ async function setPipTab(tabId) {
 }
 
 async function clearPipTabIfMatches(tabId) {
-  const { pipTabId } = await chrome.storage.session.get('pipTabId');
+  const { pipTabId } = await chrome.storage.session.get("pipTabId");
   if (pipTabId === tabId) {
-    await chrome.storage.session.remove('pipTabId');
+    await chrome.storage.session.remove("pipTabId");
   }
 }
 
@@ -23,19 +23,19 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   const tabId = sender.tab?.id;
   if (!tabId) return;
 
-  if (message.type === 'register-tab') {
+  if (message.type === "register-tab") {
     setActiveTab(tabId);
-  } else if (message.type === 'pip-opened') {
+  } else if (message.type === "pip-opened") {
     setPipTab(tabId);
-  } else if (message.type === 'pip-closed') {
+  } else if (message.type === "pip-closed") {
     clearPipTabIfMatches(tabId);
   }
 });
 
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   const { activeInstagramTabId, pipTabId } = await chrome.storage.session.get([
-    'activeInstagramTabId',
-    'pipTabId',
+    "activeInstagramTabId",
+    "pipTabId",
   ]);
   const updates = {};
   if (activeInstagramTabId === tabId) updates.activeInstagramTabId = null;
@@ -53,8 +53,8 @@ function sendToTab(tabId, command) {
 
 chrome.commands.onCommand.addListener(async (command) => {
   const { activeInstagramTabId, pipTabId } = await chrome.storage.session.get([
-    'activeInstagramTabId',
-    'pipTabId',
+    "activeInstagramTabId",
+    "pipTabId",
   ]);
   const targetTabId = pipTabId ?? activeInstagramTabId;
 
