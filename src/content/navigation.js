@@ -32,8 +32,9 @@ function findNavigationButton(direction) {
   const labelPattern = direction === 'next'
     ? /^(next|forward|go forward|next reel)$/i
     : /^(previous|prev|back|go back|previous reel)$/i;
-  const activeVideo = getActiveVideo();
-  const activeDialog = activeVideo?.closest('[role="dialog"]');
+  // The anchor (not the video) because a reel playing in the PiP window has
+  // its <video> in another document; its placeholder stays in the dialog.
+  const activeDialog = getActiveReelAnchor()?.closest('[role="dialog"]');
   const scopes = activeDialog ? [activeDialog, document] : [document];
 
   for (const scope of scopes) {
@@ -61,7 +62,7 @@ function clickNavigationButton(direction) {
 }
 
 function simulateArrowKey(key) {
-  const target = getActiveVideo()?.closest('[role="dialog"]') || document;
+  const target = getActiveReelAnchor()?.closest('[role="dialog"]') || document;
   const opts = { key, code: key, bubbles: true, cancelable: true };
   target.dispatchEvent(new KeyboardEvent('keydown', opts));
   target.dispatchEvent(new KeyboardEvent('keyup', opts));

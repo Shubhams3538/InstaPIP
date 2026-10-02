@@ -53,6 +53,7 @@ test('navigation selects the visible button inside the active reel dialog', () =
     Promise,
     setTimeout,
     getActiveVideo: () => activeVideo,
+    getActiveReelAnchor: () => activeVideo,
     window: {
       innerHeight: 1000,
       innerWidth: 1000,

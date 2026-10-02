@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "InstaPIP - Reels Picture-in-Picture",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Float Instagram Reels in an always-on-top window and browse them with keyboard shortcuts.",
   "permissions": ["storage"],
   "host_permissions": ["*://*.instagram.com/*"],
@@ -11,7 +11,7 @@
   "content_scripts": [
     {
       "matches": ["*://*.instagram.com/*"],
-      "js": ["src/content/spoofVisibility.js"],
+      "js": ["src/content/spoofVisibility.js", "src/content/domGuard.js"],
       "world": "MAIN",
       "run_at": "document_start"
     },
@@ -28,15 +28,15 @@
   ],
   "commands": {
     "toggle-pip": {
-      "suggested_key": { "default": "Alt+Shift+P" },
+      "suggested_key": { "default": "Ctrl+Shift+P", "mac": "MacCtrl+Shift+P" },
       "description": "Toggle Picture-in-Picture for the current reel"
     },
     "next-reel": {
-      "suggested_key": { "default": "Alt+Shift+Down" },
+      "suggested_key": { "default": "Ctrl+Shift+Right", "mac": "MacCtrl+Shift+Right" },
       "description": "Go to next reel"
     },
     "prev-reel": {
-      "suggested_key": { "default": "Alt+Shift+Up" },
+      "suggested_key": { "default": "Ctrl+Shift+Left", "mac": "MacCtrl+Shift+Left" },
       "description": "Go to previous reel"
     }
   }

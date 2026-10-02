@@ -1,28 +1,35 @@
+// The active reel's real <video> is moved into the PiP window rather than
+// mirrored. Chrome stops decoding video frames for media in a hidden tab
+// (another tab, or the window hidden by a Space switch), so a mirror of a
+// video left in the Instagram tab turns black as soon as a new reel starts
+// there. A video inside the PiP document belongs to a visible window and keeps
+// decoding. A placeholder keeps the reel's spot in Instagram's layout (see
+// detectVideo.js) and domGuard.js keeps React from tripping over the move.
+const PIP_MOVED_ATTR = 'data-instapip-moved';
+const PIP_SYNC_INTERVAL_MS = 500;
+
 let pipWindow = null;
 let currentVideo = null;
-let currentVideoSource = null;
-let currentVideoTime = null;
-let currentCaptureStream = null;
-let pipVideo = null;
+let currentPlaceholder = null;
+let currentVideoCssText = null;
 let controlRefs = null;
 let syncObserver = null;
 let syncInterval = null;
 let syncTimer = null;
+let nextPlaceholderId = 1;
 
-const PIP_SYNC_INTERVAL_MS = 500;
-
-function getVideoSourceKey(video) {
-  return [video.currentSrc, video.src, video.poster].filter(Boolean).join('|');
-}
-
-function preparePipVideo(video) {
-  video.autoplay = true;
-  video.playsInline = true;
-
-  // Audio continues to come from Instagram's original video. Muting the
-  // mirror prevents the captured audio track from playing a second time.
-  video.muted = true;
-
+// Instagram's virtualized feed positions each reel's <video> with an inline
+// transform/absolute-position offset. That's meaningless inside the PiP
+// window, so reset it; max-width/max-height let the video keep its aspect
+// ratio and stay centered by the flex body.
+function prepareVideoForPip(video) {
+  video.style.position = 'static';
+  video.style.transform = 'none';
+  video.style.top = 'auto';
+  video.style.left = 'auto';
+  video.style.right = 'auto';
+  video.style.bottom = 'auto';
+  video.style.margin = '0';
   video.style.display = 'block';
   video.style.width = 'auto';
   video.style.height = 'auto';
@@ -31,63 +38,70 @@ function preparePipVideo(video) {
   video.style.objectFit = 'contain';
 }
 
-function releaseCaptureStream() {
-  if (pipVideo) {
-    pipVideo.pause();
-    pipVideo.srcObject = null;
-    pipVideo.removeAttribute('src');
+function createPlaceholder(video) {
+  const rect = video.getBoundingClientRect();
+  const placeholder = document.createElement('div');
+  placeholder.setAttribute(PIP_PLACEHOLDER_ATTR, String(nextPlaceholderId));
+  nextPlaceholderId += 1;
+
+  // Instagram's classes and inline styles usually reproduce the video's box.
+  // Pin the size when they don't, so the active-reel check still sees it.
+  placeholder.className = video.className;
+  placeholder.style.cssText = video.style.cssText;
+  video.parentNode.insertBefore(placeholder, video);
+
+  const placed = placeholder.getBoundingClientRect();
+  if (placed.width === 0 || placed.height === 0) {
+    placeholder.style.width = `${rect.width}px`;
+    placeholder.style.height = `${rect.height}px`;
   }
 
-  if (currentCaptureStream) {
-    for (const track of currentCaptureStream.getTracks()) {
-      track.stop();
-    }
-  }
-
-  currentCaptureStream = null;
+  return placeholder;
 }
 
-function bindPipToVideo(video) {
-  if (!pipWindow || !pipVideo) return;
-
-  releaseCaptureStream();
+function moveVideoIntoPip(video) {
+  currentPlaceholder = createPlaceholder(video);
+  placeholderVideos.set(currentPlaceholder, video);
 
   currentVideo = video;
-  currentVideoSource = getVideoSourceKey(video);
-  currentVideoTime = video.currentTime;
+  currentVideoCssText = video.style.cssText;
+  video.setAttribute(PIP_MOVED_ATTR, currentPlaceholder.getAttribute(PIP_PLACEHOLDER_ATTR));
 
-  const captureStream = video.captureStream || video.mozCaptureStream;
+  prepareVideoForPip(video);
+  pipWindow.document.body.insertBefore(video, pipWindow.document.body.firstChild);
+  video.play().catch((err) => console.warn('[InstaPIP] play() failed', err));
 
-  if (captureStream) {
-    try {
-      currentCaptureStream = captureStream.call(video);
-      if (currentCaptureStream.getVideoTracks().length === 0) {
-        throw new Error('The captured stream did not contain a video track');
-      }
-      pipVideo.srcObject = currentCaptureStream;
-    } catch (err) {
-      currentCaptureStream?.getTracks().forEach((track) => track.stop());
-      currentCaptureStream = null;
-      pipVideo.srcObject = null;
-      console.warn('[InstaPIP] captureStream() failed; using the reel URL instead', err);
-    }
+  controlRefs?.rebind(video);
+}
+
+function returnVideoToPage() {
+  if (!currentVideo) return;
+
+  const video = currentVideo;
+  const placeholder = currentPlaceholder;
+  const backInPage = video.ownerDocument === document && document.contains(video);
+
+  video.style.cssText = currentVideoCssText || '';
+  video.removeAttribute(PIP_MOVED_ATTR);
+
+  if (backInPage) {
+    // Instagram already re-inserted the video itself; nothing to put back.
+  } else if (placeholder?.isConnected) {
+    placeholder.replaceWith(video);
+  } else {
+    // Instagram unmounted this reel while it was in the PiP window.
+    video.pause();
+    video.remove();
   }
 
-  // captureStream is available in Chromium, but retaining a URL fallback
-  // makes failures visible instead of leaving a permanently black window.
-  if (!pipVideo.srcObject) {
-    const source = video.currentSrc || video.src;
-    if (source) {
-      pipVideo.src = source;
-      pipVideo.currentTime = video.currentTime || 0;
-    }
+  if (placeholder) {
+    placeholder.remove();
+    placeholderVideos.delete(placeholder);
   }
 
-  pipVideo.play().catch((err) => console.warn('[InstaPIP] mirror play() failed', err));
-
-  if (controlRefs) {
-    controlRefs.rebind(video);
-  }
+  currentVideo = null;
+  currentPlaceholder = null;
+  currentVideoCssText = null;
 }
 
 async function togglePip() {
@@ -127,71 +141,42 @@ async function togglePip() {
   pipWindow.document.body.style.alignItems = 'center';
   pipWindow.document.body.style.justifyContent = 'center';
 
-  pipVideo = pipWindow.document.createElement('video');
-  pipVideo.setAttribute('aria-label', 'Current Instagram reel');
-  preparePipVideo(pipVideo);
-  pipWindow.document.body.appendChild(pipVideo);
-
   controlRefs = buildControls(pipWindow);
-  bindPipToVideo(video);
+  moveVideoIntoPip(video);
   startPipSyncWatcher();
+  setMediaKeyHandlers(pipWindow, true);
   chrome.runtime.sendMessage({ type: 'pip-opened' });
 
   pipWindow.addEventListener('pagehide', () => {
     stopPipSyncWatcher();
-    releaseCaptureStream();
+    setMediaKeyHandlers(pipWindow, false);
+    returnVideoToPage();
     controlRefs?.destroy();
 
     pipWindow = null;
-    pipVideo = null;
-    currentVideo = null;
-    currentVideoSource = null;
-    currentVideoTime = null;
     controlRefs = null;
     chrome.runtime.sendMessage({ type: 'pip-closed' });
   }, { once: true });
 }
 
-// Re-evaluate the visible video instead of assuming Instagram has completed
+// Re-evaluate the visible reel instead of assuming Instagram has completed
 // its transition after a fixed delay. This also handles scrolling/clicking in
-// the webpage while the extension's PiP controls are not being used.
+// the webpage while the extension's PiP controls are not being used. When
+// Instagram reuses the moved <video> for the next reel by changing its source,
+// the PiP window already shows it and nothing needs to happen here.
 function syncPipToActiveReel() {
   if (!pipWindow) return;
 
+  // Instagram took the video back (unmounted or re-inserted it).
+  if (currentVideo && !pipWindow.document.contains(currentVideo)) {
+    returnVideoToPage();
+  }
+
   const active = getActiveVideo();
-  if (!active) return;
+  if (!active || active === currentVideo) return;
 
-  const sourceChanged = active === currentVideo
-    && getVideoSourceKey(active) !== currentVideoSource;
-  // Instagram loops reels by jumping currentTime back to the beginning. In
-  // Chromium the captured video track can remain "live" while no longer
-  // delivering frames after that jump, producing a black PiP with audio.
-  const playbackLooped = active === currentVideo
-    && Number.isFinite(currentVideoTime)
-    && Number.isFinite(active.currentTime)
-    && active.currentTime < currentVideoTime - 0.75;
-  const captureEnded = active === currentVideo
-    && currentCaptureStream
-    && currentCaptureStream.getVideoTracks().length > 0
-    && currentCaptureStream.getVideoTracks().every((track) => track.readyState === 'ended');
-
-  if (active !== currentVideo || sourceChanged || playbackLooped || captureEnded) {
-    bindPipToVideo(active);
-  } else {
-    currentVideoTime = active.currentTime;
-  }
-
-  // Keep the URL fallback approximately aligned with Instagram's player.
-  if (!currentCaptureStream && pipVideo && currentVideo) {
-    if (Math.abs(pipVideo.currentTime - currentVideo.currentTime) > 0.75) {
-      pipVideo.currentTime = currentVideo.currentTime;
-    }
-
-    if (currentVideo.paused && !pipVideo.paused) pipVideo.pause();
-    if (!currentVideo.paused && pipVideo.paused) {
-      pipVideo.play().catch(() => {});
-    }
-  }
+  returnVideoToPage();
+  moveVideoIntoPip(active);
 }
 
 function schedulePipSync(delay = 50) {
@@ -229,6 +214,35 @@ function stopPipSyncWatcher() {
   syncTimer = null;
 }
 
+function goNextAndSync() {
+  goNext().finally(() => schedulePipSync(0));
+}
+
+function goPrevAndSync() {
+  goPrev().finally(() => schedulePipSync(0));
+}
+
+// Keyboard media keys (and headphone/Control Center next/previous) reach
+// Chrome even when another app is focused. The reel plays in the PiP window,
+// which has its own media session, so register on both windows.
+function setMediaKeyHandlers(win, enabled) {
+  const handlers = [
+    ['nexttrack', goNextAndSync],
+    ['previoustrack', goPrevAndSync],
+  ];
+
+  for (const mediaSession of [navigator.mediaSession, win?.navigator?.mediaSession]) {
+    if (!mediaSession) continue;
+    for (const [action, handler] of handlers) {
+      try {
+        mediaSession.setActionHandler(action, enabled ? handler : null);
+      } catch (err) {
+        console.warn(`[InstaPIP] media key "${action}" unavailable`, err);
+      }
+    }
+  }
+}
+
 function buildControls(win) {
   const style = win.document.createElement('style');
   style.textContent = `
@@ -264,9 +278,7 @@ function buildControls(win) {
   const prevBtn = win.document.createElement('button');
   prevBtn.textContent = '⟨';
   prevBtn.title = 'Previous reel';
-  prevBtn.onclick = () => {
-    goPrev().finally(() => schedulePipSync(0));
-  };
+  prevBtn.onclick = goPrevAndSync;
 
   const playPauseBtn = win.document.createElement('button');
   const updatePlayPauseLabel = (video) => {
@@ -284,9 +296,7 @@ function buildControls(win) {
   const nextBtn = win.document.createElement('button');
   nextBtn.textContent = '⟩';
   nextBtn.title = 'Next reel';
-  nextBtn.onclick = () => {
-    goNext().finally(() => schedulePipSync(0));
-  };
+  nextBtn.onclick = goNextAndSync;
 
   bar.append(prevBtn, playPauseBtn, nextBtn);
   win.document.body.appendChild(bar);
@@ -295,25 +305,21 @@ function buildControls(win) {
   const handlePlaybackChange = () => {
     if (boundVideo) updatePlayPauseLabel(boundVideo);
   };
-  const handleTimeUpdate = () => schedulePipSync(0);
+
+  const unbind = () => {
+    boundVideo?.removeEventListener('play', handlePlaybackChange);
+    boundVideo?.removeEventListener('pause', handlePlaybackChange);
+    boundVideo = null;
+  };
 
   return {
     rebind(newVideo) {
-      boundVideo?.removeEventListener('play', handlePlaybackChange);
-      boundVideo?.removeEventListener('pause', handlePlaybackChange);
-      boundVideo?.removeEventListener('timeupdate', handleTimeUpdate);
-
+      unbind();
       boundVideo = newVideo;
       updatePlayPauseLabel(newVideo);
       newVideo.addEventListener('play', handlePlaybackChange);
       newVideo.addEventListener('pause', handlePlaybackChange);
-      newVideo.addEventListener('timeupdate', handleTimeUpdate);
     },
-    destroy() {
-      boundVideo?.removeEventListener('play', handlePlaybackChange);
-      boundVideo?.removeEventListener('pause', handlePlaybackChange);
-      boundVideo?.removeEventListener('timeupdate', handleTimeUpdate);
-      boundVideo = null;
-    },
+    destroy: unbind,
   };
 }

@@ -6,10 +6,10 @@ chrome.runtime.onMessage.addListener((message) => {
       togglePip();
       break;
     case 'next-reel':
-      goNext().finally(() => schedulePipSync(0));
+      goNextAndSync();
       break;
     case 'prev-reel':
-      goPrev().finally(() => schedulePipSync(0));
+      goPrevAndSync();
       break;
     default:
       break;
