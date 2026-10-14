@@ -265,8 +265,7 @@ function buildControls(win) {
   prevBtn.textContent = '⟨';
   prevBtn.title = 'Previous reel';
   prevBtn.onclick = () => {
-    goPrev();
-    schedulePipSync(0);
+    goPrev().finally(() => schedulePipSync(0));
   };
 
   const playPauseBtn = win.document.createElement('button');
@@ -286,8 +285,7 @@ function buildControls(win) {
   nextBtn.textContent = '⟩';
   nextBtn.title = 'Next reel';
   nextBtn.onclick = () => {
-    goNext();
-    schedulePipSync(0);
+    goNext().finally(() => schedulePipSync(0));
   };
 
   bar.append(prevBtn, playPauseBtn, nextBtn);

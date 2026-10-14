@@ -23,19 +23,17 @@ node --test tests/pipManager.test.js
 
 ## Known unknowns (need testing against the live page)
 
-The next/prev button detection in `src/content/navigation.js` searches for
-`button`/`[role="button"]` elements whose `aria-label` matches `/next/i` or
-`/previous|back/i`. This is a best guess - Instagram's actual labels haven't
-been confirmed yet. If next/prev doesn't work:
+The next/prev button detection in `src/content/navigation.js` searches the
+active reel dialog for visible, enabled controls whose accessible labels are
+`Next` or `Go back`/`Previous`. If next/prev stops working:
 
 1. Open DevTools on `instagram.com/reels/`, hover the reel to reveal the
    nav arrows, inspect them, and check their real `aria-label` (or nearest
    identifying attribute).
 2. Update the regexes in `clickButtonByLabel` calls in `navigation.js`
    accordingly.
-3. Check the console for `[InstaPIP]` warnings - they indicate when the
-   button lookup fails and the code falls back to simulating arrow-key
-   presses instead.
+3. Check the console for `[InstaPIP]` warnings. They indicate when lookup
+   fails and the code falls back to horizontal arrow-key events.
 
 The PiP manager handles both transition patterns Instagram currently uses:
 replacing the `<video>` element and changing the source of an existing video.
