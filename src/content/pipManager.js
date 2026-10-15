@@ -215,11 +215,11 @@ function stopPipSyncWatcher() {
 }
 
 function goNextAndSync() {
-  goNext().finally(() => schedulePipSync(0));
+  return goNext().finally(() => schedulePipSync(0));
 }
 
 function goPrevAndSync() {
-  goPrev().finally(() => schedulePipSync(0));
+  return goPrev().finally(() => schedulePipSync(0));
 }
 
 // Keyboard media keys (and headphone/Control Center next/previous) reach
@@ -269,6 +269,10 @@ function buildControls(win) {
     .instapip-controls button:hover {
       opacity: 0.7;
     }
+    .instapip-controls .instapip-auto-next {
+      font-size: 13px;
+      min-width: 52px;
+    }
   `;
   win.document.head.appendChild(style);
 
@@ -298,7 +302,27 @@ function buildControls(win) {
   nextBtn.title = 'Next reel';
   nextBtn.onclick = goNextAndSync;
 
-  bar.append(prevBtn, playPauseBtn, nextBtn);
+  const autoNext = createAutoNext(goNextAndSync);
+  const autoNextBtn = win.document.createElement('button');
+  autoNextBtn.className = 'instapip-auto-next';
+  autoNextBtn.title = 'Auto-next: click to change how long each reel plays';
+  const updateAutoNextLabel = () => {
+    const seconds = autoNext.getSeconds();
+    autoNextBtn.textContent = seconds ? `⏱ ${seconds}s` : '⏱ Off';
+  };
+  autoNextBtn.onclick = () => {
+    const seconds = nextAutoNextOption(autoNext.getSeconds());
+    autoNext.setSeconds(seconds);
+    updateAutoNextLabel();
+    saveAutoNextSeconds(seconds);
+  };
+  updateAutoNextLabel();
+  loadAutoNextSeconds().then((seconds) => {
+    autoNext.setSeconds(seconds);
+    updateAutoNextLabel();
+  });
+
+  bar.append(prevBtn, playPauseBtn, nextBtn, autoNextBtn);
   win.document.body.appendChild(bar);
 
   let boundVideo = null;
@@ -315,11 +339,15 @@ function buildControls(win) {
   return {
     rebind(newVideo) {
       unbind();
+      autoNext.bind(newVideo);
       boundVideo = newVideo;
       updatePlayPauseLabel(newVideo);
       newVideo.addEventListener('play', handlePlaybackChange);
       newVideo.addEventListener('pause', handlePlaybackChange);
     },
-    destroy: unbind,
+    destroy() {
+      unbind();
+      autoNext.unbind();
+    },
   };
 }

@@ -21,6 +21,11 @@ floating window.
    window is open.
 6. Open `instagram.com/reels/`, press the toggle shortcut
 
+The ⏱ button in the floating window's control bar sets auto-next: each click
+cycles Off → 10s → 15s → 30s. With a time set, the window moves to the next
+reel after that much playback, or when the reel ends if it is shorter.
+Pausing freezes the countdown, and the choice is remembered.
+
 Chrome keeps the shortcuts already assigned to an installed extension. After
 updating from an older version, set them on `chrome://extensions/shortcuts`
 or remove and re-load the extension to pick up the new defaults.
@@ -66,6 +71,9 @@ changes and also rechecks the visible reel every 500ms.
   visible area on screen (the "active" reel)
 - `src/content/navigation.js` - clicks Instagram's own next/prev buttons
   (falls back to simulated arrow-key presses)
+- `src/content/autoNext.js` - the auto-next countdown: counts playback time
+  of the reel in the PiP window and advances after the chosen seconds or at
+  the reel's end; saves the setting in `chrome.storage.local`
 - `src/content/pipManager.js` - opens the Document Picture-in-Picture window,
   moves the active Instagram video into it (leaving a placeholder), builds the
   prev/play-pause/next control bar, registers media-key handlers, and watches

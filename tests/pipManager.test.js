@@ -153,7 +153,10 @@ function setup() {
 
   let intervalCallback = null;
   const context = vm.createContext({
-    chrome: { runtime: { sendMessage() {} } },
+    chrome: {
+      runtime: { sendMessage() {} },
+      storage: { local: { get: async () => ({}), set: async () => {} } },
+    },
     console,
     document: instagramDocument,
     documentPictureInPicture: { requestWindow: async () => pipWindow },
@@ -180,7 +183,7 @@ function setup() {
     goPrev: () => Promise.resolve(true),
   });
 
-  for (const file of ['src/content/detectVideo.js', 'src/content/pipManager.js']) {
+  for (const file of ['src/content/detectVideo.js', 'src/content/autoNext.js', 'src/content/pipManager.js']) {
     vm.runInContext(fs.readFileSync(path.join(projectRoot, file), 'utf8'), context);
   }
 
