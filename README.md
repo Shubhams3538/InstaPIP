@@ -25,6 +25,9 @@ The ⏱ button in the floating window's control bar sets auto-next: each click
 cycles Off → 10s → 15s → 30s → End. With a time set, the window moves to the
 next reel after that much playback, or when the reel ends if it is shorter.
 **End** always plays the whole reel, whatever its length, then moves on.
+While the window is open, next/previous and auto-next skip image posts (for
+example in Saved) and stop at the next video. A carousel counts as whatever its
+showing slide is.
 Pausing freezes the countdown, and the choice is remembered.
 
 Chrome keeps the shortcuts already assigned to an installed extension. After
@@ -71,7 +74,8 @@ changes and also rechecks the visible reel every 500ms.
 - `src/content/detectVideo.js` - finds whichever `<video>` has the largest
   visible area on screen (the "active" reel)
 - `src/content/navigation.js` - clicks Instagram's own next/prev buttons
-  (falls back to simulated arrow-key presses)
+  (falls back to simulated arrow-key presses) and skips image posts while the
+  PiP window is open
 - `src/content/autoNext.js` - the auto-next countdown: counts playback time
   of the reel in the PiP window and advances after the chosen seconds or at
   the reel's end; saves the setting in `chrome.storage.local`

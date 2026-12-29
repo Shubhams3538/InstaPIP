@@ -214,12 +214,16 @@ function stopPipSyncWatcher() {
   syncTimer = null;
 }
 
+// An image post has nothing to show in the PiP window and no playback to drive
+// auto-next, so navigation skips it while the window is open.
+const isPipOpen = () => pipWindow !== null;
+
 function goNextAndSync() {
-  return goNext().finally(() => schedulePipSync(0));
+  return goNext(isPipOpen).finally(() => schedulePipSync(0));
 }
 
 function goPrevAndSync() {
-  return goPrev().finally(() => schedulePipSync(0));
+  return goPrev(isPipOpen).finally(() => schedulePipSync(0));
 }
 
 // Keyboard media keys (and headphone/Control Center next/previous) reach

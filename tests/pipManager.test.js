@@ -80,6 +80,11 @@ class FakeElement extends FakeEventTarget {
     this.remove();
   }
 
+  // Only used to look for a carousel slide; these reels aren't in one.
+  closest() {
+    return null;
+  }
+
   contains(node) {
     for (let current = node; current; current = current.parentNode) {
       if (current === this) return true;

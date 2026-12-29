@@ -3,6 +3,10 @@
 // scoped to the active reel and limited to visible, enabled buttons.
 
 const NAVIGATION_CHANGE_TIMEOUT_MS = 1400;
+// How long a post gets to mount its <video> before it counts as an image.
+const VIDEO_MOUNT_TIMEOUT_MS = 2000;
+// Stops one press from running through a whole collection of images.
+const MAX_SKIPPED_POSTS = 30;
 const navigationVideoIds = new WeakMap();
 let nextNavigationVideoId = 1;
 let navigationQueue = Promise.resolve();
@@ -48,7 +52,11 @@ function findNavigationButton(direction) {
         return true;
       });
 
-    if (matches.length > 0) return matches[0];
+    // A carousel's own slide arrows share these labels but sit inside the
+    // post's <article>; the arrows that change posts sit outside it.
+    if (matches.length > 0) {
+      return matches.find((button) => !button.closest('article')) || matches[0];
+    }
   }
 
   return null;
@@ -68,20 +76,22 @@ function simulateArrowKey(key) {
   target.dispatchEvent(new KeyboardEvent('keyup', opts));
 }
 
-function getNavigationState() {
+// Identifies the active video and its source; null when there is no video.
+function getVideoState() {
   const video = getActiveVideo();
-  let videoId = 'none';
+  if (!video) return null;
 
-  if (video) {
-    if (!navigationVideoIds.has(video)) {
-      navigationVideoIds.set(video, nextNavigationVideoId);
-      nextNavigationVideoId += 1;
-    }
-    videoId = navigationVideoIds.get(video);
+  if (!navigationVideoIds.has(video)) {
+    navigationVideoIds.set(video, nextNavigationVideoId);
+    nextNavigationVideoId += 1;
   }
 
-  const source = video ? (video.currentSrc || video.src || video.poster || '') : '';
-  return `${location.href}|${videoId}|${source}`;
+  const source = video.currentSrc || video.src || video.poster || '';
+  return `${navigationVideoIds.get(video)}|${source}`;
+}
+
+function getNavigationState() {
+  return `${location.href}|${getVideoState()}`;
 }
 
 function waitForNavigationChange(previousState, timeoutMs) {
@@ -103,6 +113,31 @@ function waitForNavigationChange(previousState, timeoutMs) {
     };
 
     setTimeout(check, 100);
+  });
+}
+
+// The URL can change before the previous reel is unmounted, so a video that was
+// already there only counts if it is still there once the wait is over.
+function waitForPostVideo(previousVideoState) {
+  return new Promise((resolve) => {
+    const startedAt = Date.now();
+
+    const check = () => {
+      const state = getVideoState();
+      if (state !== null && state !== previousVideoState) {
+        resolve(true);
+        return;
+      }
+
+      if (Date.now() - startedAt >= VIDEO_MOUNT_TIMEOUT_MS) {
+        resolve(state !== null);
+        return;
+      }
+
+      setTimeout(check, 100);
+    };
+
+    check();
   });
 }
 
@@ -129,10 +164,27 @@ async function navigateReel(direction) {
   return false;
 }
 
-function queueNavigation(direction) {
+// Moves one post, then keeps going the same way past posts without a video for
+// as long as shouldSkipImages() holds.
+async function navigatePastImages(direction, shouldSkipImages) {
+  for (let skipped = 0; ; skipped += 1) {
+    const previousVideoState = getVideoState();
+    if (!await navigateReel(direction)) return false;
+    if (!shouldSkipImages() || await waitForPostVideo(previousVideoState)) return true;
+    // Re-checked because the wait is long enough for the PiP window to close.
+    if (!shouldSkipImages()) return true;
+
+    if (skipped >= MAX_SKIPPED_POSTS) {
+      console.warn(`[InstaPIP] no video found after skipping ${MAX_SKIPPED_POSTS} posts`);
+      return true;
+    }
+  }
+}
+
+function queueNavigation(direction, shouldSkipImages = () => false) {
   const run = async () => {
     try {
-      const changed = await navigateReel(direction);
+      const changed = await navigatePastImages(direction, shouldSkipImages);
       if (!changed) {
         console.warn(`[InstaPIP] Instagram did not change reels after ${direction} navigation`);
       }
@@ -147,10 +199,10 @@ function queueNavigation(direction) {
   return navigationQueue;
 }
 
-function goNext() {
-  return queueNavigation('next');
+function goNext(shouldSkipImages) {
+  return queueNavigation('next', shouldSkipImages);
 }
 
-function goPrev() {
-  return queueNavigation('previous');
+function goPrev(shouldSkipImages) {
+  return queueNavigation('previous', shouldSkipImages);
 }

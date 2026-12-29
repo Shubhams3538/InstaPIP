@@ -11,7 +11,21 @@ const placeholderVideos = new WeakMap();
 
 function getVisibleArea(element) {
   const rect = element.getBoundingClientRect();
-  const visibleWidth = Math.max(0, Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0));
+  let left = Math.max(rect.left, 0);
+  let right = Math.min(rect.right, window.innerWidth);
+
+  // Carousel slides (<li>) next to the current one are inside the viewport but
+  // cut off by the carousel, so an image slide isn't mistaken for a video one.
+  if (element.closest('li')) {
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      if (window.getComputedStyle(parent).overflowX === 'visible') continue;
+      const clip = parent.getBoundingClientRect();
+      left = Math.max(left, clip.left);
+      right = Math.min(right, clip.right);
+    }
+  }
+
+  const visibleWidth = Math.max(0, right - left);
   const visibleHeight = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
   return visibleWidth * visibleHeight;
 }
