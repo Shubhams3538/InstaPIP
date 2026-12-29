@@ -68,7 +68,7 @@ test('advances after the chosen seconds of playback', async () => {
   const { autoNext, advances, settle } = setup();
   const video = new FakeVideo(60);
   autoNext.bind(video);
-  autoNext.setSeconds(10);
+  autoNext.setOption(10);
 
   video.play(9.5);
   assert.equal(advances(), 0);
@@ -85,7 +85,7 @@ test('advances when a shorter reel finishes instead of letting it loop', () => {
   const { autoNext, advances } = setup();
   const video = new FakeVideo(6);
   autoNext.bind(video);
-  autoNext.setSeconds(15);
+  autoNext.setOption(15);
 
   video.play(5.75);
   assert.equal(advances(), 0);
@@ -97,10 +97,38 @@ test('advances on ended when the video does not loop', () => {
   const { autoNext, advances } = setup();
   const video = new FakeVideo(6);
   autoNext.bind(video);
-  autoNext.setSeconds(30);
+  autoNext.setOption(30);
 
   video.dispatch('ended');
   assert.equal(advances(), 1);
+});
+
+test('the end option plays the whole reel, however long, then advances', async () => {
+  const { autoNext, advances, settle } = setup();
+  const video = new FakeVideo(90);
+  autoNext.bind(video);
+  autoNext.setOption('end');
+
+  video.play(89.75);
+  assert.equal(advances(), 0);
+  video.play(0.25); // wraps back to 0
+  assert.equal(advances(), 1);
+  await settle();
+
+  // Rewinding mid-reel is not the end; a non-looping reel's ended event is.
+  video.play(40);
+  video.seek(5);
+  assert.equal(advances(), 1);
+  video.dispatch('ended');
+  assert.equal(advances(), 2);
+});
+
+test('labels every option', () => {
+  const { context } = setup();
+  assert.deepEqual(
+    [0, 10, 15, 30, 'end'].map(context.autoNextLabel),
+    ['⏱ Off', '⏱ 10s', '⏱ 15s', '⏱ 30s', '⏱ End'],
+  );
 });
 
 test('does nothing while off', () => {
@@ -117,7 +145,7 @@ test('pausing and seeking do not count as watched time', () => {
   const { autoNext, advances } = setup();
   const video = new FakeVideo(120);
   autoNext.bind(video);
-  autoNext.setSeconds(10);
+  autoNext.setOption(10);
 
   video.play(5);
   // Paused: no timeupdate events arrive, then playback resumes where it was.
@@ -136,7 +164,7 @@ test('a new reel restarts the countdown', () => {
   const { autoNext, advances } = setup();
   const first = new FakeVideo(60);
   autoNext.bind(first);
-  autoNext.setSeconds(10);
+  autoNext.setOption(10);
   first.play(8);
 
   // Same element, new source.
@@ -159,10 +187,10 @@ test('changing the setting restarts the countdown', () => {
   const { autoNext, advances } = setup();
   const video = new FakeVideo(60);
   autoNext.bind(video);
-  autoNext.setSeconds(30);
+  autoNext.setOption(30);
   video.play(12);
 
-  autoNext.setSeconds(10);
+  autoNext.setOption(10);
   video.play(9);
   assert.equal(advances(), 0);
   video.play(1);
@@ -173,7 +201,7 @@ test('retries after another full interval when there is no next reel', async () 
   const { autoNext, advances, settle } = setup({ advanceResult: false });
   const video = new FakeVideo(60);
   autoNext.bind(video);
-  autoNext.setSeconds(10);
+  autoNext.setOption(10);
 
   video.play(10);
   assert.equal(advances(), 1);
@@ -187,13 +215,16 @@ test('retries after another full interval when there is no next reel', async () 
 
 test('cycles through the options and persists only valid values', async () => {
   const { context, storage } = setup();
-  assert.deepEqual([0, 10, 15, 30].map(context.nextAutoNextOption), [10, 15, 30, 0]);
+  assert.deepEqual([0, 10, 15, 30, 'end'].map(context.nextAutoNextOption), [10, 15, 30, 'end', 0]);
 
-  assert.equal(await context.loadAutoNextSeconds(), 0);
-  context.saveAutoNextSeconds(15);
+  assert.equal(await context.loadAutoNextOption(), 0);
+  context.saveAutoNextOption(15);
   assert.equal(storage.autoNextSeconds, 15);
-  assert.equal(await context.loadAutoNextSeconds(), 15);
+  assert.equal(await context.loadAutoNextOption(), 15);
+
+  context.saveAutoNextOption('end');
+  assert.equal(await context.loadAutoNextOption(), 'end');
 
   storage.autoNextSeconds = 7;
-  assert.equal(await context.loadAutoNextSeconds(), 0);
+  assert.equal(await context.loadAutoNextOption(), 0);
 });

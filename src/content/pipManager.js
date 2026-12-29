@@ -305,20 +305,19 @@ function buildControls(win) {
   const autoNext = createAutoNext(goNextAndSync);
   const autoNextBtn = win.document.createElement('button');
   autoNextBtn.className = 'instapip-auto-next';
-  autoNextBtn.title = 'Auto-next: click to change how long each reel plays';
+  autoNextBtn.title = 'Auto-next: click to change when to move on (after a set time, or at the end of the reel)';
   const updateAutoNextLabel = () => {
-    const seconds = autoNext.getSeconds();
-    autoNextBtn.textContent = seconds ? `⏱ ${seconds}s` : '⏱ Off';
+    autoNextBtn.textContent = autoNextLabel(autoNext.getOption());
   };
   autoNextBtn.onclick = () => {
-    const seconds = nextAutoNextOption(autoNext.getSeconds());
-    autoNext.setSeconds(seconds);
+    const option = nextAutoNextOption(autoNext.getOption());
+    autoNext.setOption(option);
     updateAutoNextLabel();
-    saveAutoNextSeconds(seconds);
+    saveAutoNextOption(option);
   };
   updateAutoNextLabel();
-  loadAutoNextSeconds().then((seconds) => {
-    autoNext.setSeconds(seconds);
+  loadAutoNextOption().then((option) => {
+    autoNext.setOption(option);
     updateAutoNextLabel();
   });
 

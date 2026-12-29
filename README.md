@@ -22,8 +22,9 @@ floating window.
 6. Open `instagram.com/reels/`, press the toggle shortcut
 
 The ⏱ button in the floating window's control bar sets auto-next: each click
-cycles Off → 10s → 15s → 30s. With a time set, the window moves to the next
-reel after that much playback, or when the reel ends if it is shorter.
+cycles Off → 10s → 15s → 30s → End. With a time set, the window moves to the
+next reel after that much playback, or when the reel ends if it is shorter.
+**End** always plays the whole reel, whatever its length, then moves on.
 Pausing freezes the countdown, and the choice is remembered.
 
 Chrome keeps the shortcuts already assigned to an installed extension. After
